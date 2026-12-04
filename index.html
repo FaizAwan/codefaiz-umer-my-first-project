@@ -91,6 +91,13 @@
           </div>
         </div>
 
+        <!-- Friend requests badge -->
+        <button id="req-btn" data-view="requests" title="Friend requests"
+          class="w-9 h-9 rounded-full bg-gray-100 hover:bg-green-100 flex items-center justify-center text-lg relative">
+          &#129485;
+          <span id="req-badge" class="hidden absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full px-1.5">0</span>
+        </button>
+
         <div id="nav-avatar" class="w-9 h-9 rounded-full bg-green-600 text-white flex items-center justify-center font-bold cursor-pointer" title="Your profile"></div>
         <button id="logout-btn" class="text-sm text-gray-600 hover:text-green-600 font-medium">Log out</button>
       </div>
@@ -108,8 +115,17 @@
         <button data-view="friends" class="nav-link w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-green-100 font-medium">
           <span class="w-8 h-8 rounded-full bg-green-600 text-white flex items-center justify-center text-sm">&#128101;</span> Friends
         </button>
+        <button data-view="requests" class="nav-link w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-green-100 font-medium">
+          <span class="w-8 h-8 rounded-full bg-green-600 text-white flex items-center justify-center text-sm">&#129485;</span> Friend requests
+        </button>
         <button data-view="explore" class="nav-link w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-green-100 font-medium">
           <span class="w-8 h-8 rounded-full bg-green-600 text-white flex items-center justify-center text-sm">&#127760;</span> Explore
+        </button>
+        <button data-view="groups" class="nav-link w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-green-100 font-medium">
+          <span class="w-8 h-8 rounded-full bg-green-600 text-white flex items-center justify-center text-sm">&#128101;</span> Groups
+        </button>
+        <button data-view="pages" class="nav-link w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-green-100 font-medium">
+          <span class="w-8 h-8 rounded-full bg-green-600 text-white flex items-center justify-center text-sm">&#127970;</span> Pages
         </button>
         <button data-view="saved" class="nav-link w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-green-100 font-medium">
           <span class="w-8 h-8 rounded-full bg-green-600 text-white flex items-center justify-center text-sm">&#128278;</span> Saved
@@ -124,7 +140,10 @@
         <button data-view="feed" class="nav-link shrink-0 px-3 py-1.5 rounded-full bg-white shadow text-sm font-medium">Feed</button>
         <button data-view="profile" class="nav-link shrink-0 px-3 py-1.5 rounded-full bg-white shadow text-sm font-medium">Profile</button>
         <button data-view="friends" class="nav-link shrink-0 px-3 py-1.5 rounded-full bg-white shadow text-sm font-medium">Friends</button>
+        <button data-view="requests" class="nav-link shrink-0 px-3 py-1.5 rounded-full bg-white shadow text-sm font-medium">Requests</button>
         <button data-view="explore" class="nav-link shrink-0 px-3 py-1.5 rounded-full bg-white shadow text-sm font-medium">Explore</button>
+        <button data-view="groups" class="nav-link shrink-0 px-3 py-1.5 rounded-full bg-white shadow text-sm font-medium">Groups</button>
+        <button data-view="pages" class="nav-link shrink-0 px-3 py-1.5 rounded-full bg-white shadow text-sm font-medium">Pages</button>
         <button data-view="saved" class="nav-link shrink-0 px-3 py-1.5 rounded-full bg-white shadow text-sm font-medium">Saved</button>
         <button data-view="settings" class="nav-link shrink-0 px-3 py-1.5 rounded-full bg-white shadow text-sm font-medium">Settings</button>
       </nav>
@@ -134,12 +153,30 @@
 
         <!-- FEED VIEW -->
         <section id="view-feed" class="space-y-4">
+          <!-- Stories bar -->
+          <div class="bg-white rounded-xl shadow p-4">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="font-bold text-gray-700">Stories</h3>
+              <button id="story-add-btn" class="text-sm text-green-600 font-medium hover:underline">+ Add story</button>
+            </div>
+            <div id="stories-bar" class="flex gap-3 overflow-x-auto pb-1"></div>
+          </div>
+
           <div class="bg-white rounded-xl shadow p-4">
             <div class="flex gap-3">
               <div id="composer-avatar" class="w-10 h-10 rounded-full bg-green-600 text-white flex items-center justify-center font-bold shrink-0"></div>
               <form id="post-form" class="flex-1">
                 <textarea id="post-text" rows="2" placeholder="What's on your mind?"
                   class="w-full bg-gray-100 rounded-2xl px-4 py-2 resize-none focus:outline-none focus:ring-2 focus:ring-green-500"></textarea>
+                <div class="flex flex-wrap items-center gap-2 mt-1">
+                  <div class="relative">
+                    <button type="button" id="emoji-btn" class="text-lg hover:bg-gray-100 rounded-full w-8 h-8" title="Insert emoji">😊</button>
+                    <div id="emoji-panel" class="hidden absolute left-0 top-9 bg-white shadow-lg rounded-xl p-2 grid grid-cols-8 gap-1 z-30 w-72"></div>
+                  </div>
+                  <select id="post-target" class="text-sm bg-gray-100 rounded-lg px-2 py-1 focus:outline-none">
+                    <option value="timeline">Post to timeline</option>
+                  </select>
+                </div>
                 <div class="flex flex-wrap justify-between items-center gap-2 mt-2">
                   <div class="flex items-center gap-3">
                     <label class="text-sm text-green-700 font-medium cursor-pointer hover:underline">
@@ -199,12 +236,55 @@
           </div>
         </section>
 
+        <!-- FRIEND REQUESTS VIEW -->
+        <section id="view-requests" class="hidden space-y-4">
+          <div class="bg-white rounded-xl shadow p-4">
+            <h2 class="text-xl font-bold mb-1">Friend requests</h2>
+            <p class="text-sm text-gray-500 mb-3">People who want to connect with you.</p>
+            <div id="requests-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+          </div>
+          <div class="bg-white rounded-xl shadow p-4">
+            <h2 class="text-lg font-bold mb-1">Sent requests</h2>
+            <div id="sent-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+          </div>
+        </section>
+
         <!-- EXPLORE VIEW -->
         <section id="view-explore" class="hidden space-y-4">
           <div class="bg-white rounded-xl shadow p-4">
             <h2 class="text-xl font-bold mb-3">People you may know</h2>
             <div id="explore-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
           </div>
+        </section>
+
+        <!-- GROUPS VIEW -->
+        <section id="view-groups" class="hidden space-y-4">
+          <div class="bg-white rounded-xl shadow p-4">
+            <h2 class="text-xl font-bold mb-3">Create a group</h2>
+            <form id="group-form" class="space-y-3">
+              <input id="group-name" type="text" placeholder="Group name" required
+                class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500" />
+              <textarea id="group-desc" rows="2" placeholder="What is this group about?"
+                class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500"></textarea>
+              <button type="submit" class="bg-green-600 hover:bg-green-700 text-white px-5 py-2 rounded-lg font-semibold">Create group</button>
+            </form>
+          </div>
+          <div id="groups-list" class="space-y-4"></div>
+        </section>
+
+        <!-- PAGES VIEW -->
+        <section id="view-pages" class="hidden space-y-4">
+          <div class="bg-white rounded-xl shadow p-4">
+            <h2 class="text-xl font-bold mb-3">Create a page</h2>
+            <form id="page-form" class="space-y-3">
+              <input id="page-name" type="text" placeholder="Page name" required
+                class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500" />
+              <textarea id="page-desc" rows="2" placeholder="Describe your page"
+                class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500"></textarea>
+              <button type="submit" class="bg-green-600 hover:bg-green-700 text-white px-5 py-2 rounded-lg font-semibold">Create page</button>
+            </form>
+          </div>
+          <div id="pages-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
         </section>
 
         <!-- SAVED VIEW -->
@@ -251,19 +331,33 @@
               </div>
             </div>
 
+            <div>
+              <label class="text-sm text-gray-600 block mb-1">Text size</label>
+              <select id="set-font" class="bg-gray-100 rounded-lg px-3 py-2 text-sm focus:outline-none">
+                <option value="small">Small</option>
+                <option value="medium">Medium</option>
+                <option value="large">Large</option>
+              </select>
+            </div>
+
             <div class="space-y-2 pt-2 border-t">
               <label class="flex items-center justify-between text-sm">
                 <span>Show my email on profile</span>
                 <input id="set-show-email" type="checkbox" class="w-4 h-4 accent-green-600" />
               </label>
               <label class="flex items-center justify-between text-sm">
-                <span>Email me about new friend requests</span>
+                <span>Notify me about new friend requests and activity</span>
                 <input id="set-notify" type="checkbox" class="w-4 h-4 accent-green-600" />
               </label>
               <label class="flex items-center justify-between text-sm">
                 <span>Dark mode</span>
                 <input id="set-dark" type="checkbox" class="w-4 h-4 accent-green-600" />
               </label>
+            </div>
+
+            <div class="space-y-2 pt-2 border-t">
+              <h3 class="font-semibold text-sm">Blocked users</h3>
+              <div id="blocked-list" class="space-y-2 text-sm"></div>
             </div>
 
             <div class="flex justify-between items-center pt-2">
@@ -286,6 +380,28 @@
         </div>
       </aside>
     </div>
+  </div>
+
+  <!-- Story viewer modal -->
+  <div id="story-modal" class="hidden fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl w-full max-w-sm p-6 text-center relative">
+      <button id="story-close" class="absolute top-2 right-3 text-2xl text-gray-500">&times;</button>
+      <div id="story-content" class="min-h-[12rem] flex flex-col items-center justify-center rounded-lg p-6 text-white text-xl font-semibold"></div>
+      <p id="story-meta" class="text-xs text-gray-500 mt-3"></p>
+    </div>
+  </div>
+
+  <!-- Add story modal -->
+  <div id="story-form-modal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
+    <form id="story-form" class="bg-white rounded-xl w-full max-w-sm p-6 space-y-3">
+      <h3 class="text-lg font-bold">Create a story</h3>
+      <textarea id="story-text" rows="3" maxlength="140" required placeholder="Share a moment (lasts 24 hours)"
+        class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500"></textarea>
+      <div class="flex justify-end gap-2">
+        <button type="button" id="story-cancel" class="px-4 py-2 rounded-lg bg-gray-100">Cancel</button>
+        <button type="submit" class="px-4 py-2 rounded-lg bg-green-600 text-white font-semibold">Share</button>
+      </div>
+    </form>
   </div>
 
   <!-- Toast -->

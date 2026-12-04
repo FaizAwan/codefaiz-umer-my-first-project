@@ -4,6 +4,11 @@
   --pb-green-dark: #15803d;
   --pb-green-light: #dcfce7;
   --pb-accent: #16a34a;
+  --pb-font-scale: 1;
+}
+
+html {
+  font-size: calc(16px * var(--pb-font-scale));
 }
 
 .nav-link.active {
@@ -21,6 +26,16 @@
 
 .post-card:hover {
   box-shadow: 0 8px 20px rgba(22, 163, 74, 0.12);
+}
+
+/* Stories */
+.story-ring {
+  padding: 3px;
+  border-radius: 9999px;
+  background: linear-gradient(45deg, #16a34a, #84cc16, #facc15);
+}
+.story-ring.seen {
+  background: #d1d5db;
 }
 
 /* Reactions picker */

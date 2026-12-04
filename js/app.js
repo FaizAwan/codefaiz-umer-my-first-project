@@ -4,6 +4,7 @@
    ========================================================= */
 
 const STORAGE_KEY = "pakbook_data";
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const REACTIONS = {
   like:  { emoji: "👍", label: "Like" },
@@ -12,23 +13,37 @@ const REACTIONS = {
   wow:   { emoji: "😮", label: "Wow" }
 };
 
+const EMOJIS = ["😀","😂","😍","🥰","😎","🤔","😢","😡","👍","👏","🙏","🔥","🎉","💚","🌿","☕","🌙","⭐","🇵🇰","🌄","📸","✈️","🍉","🎵"];
+
+const STORY_COLORS = ["#16a34a", "#2563eb", "#9333ea", "#ea580c", "#db2777", "#0d9488"];
+
 // ---------- Data layer ----------
 function seedData() {
   return {
     users: [
-      { id: 1, first: "Ali", last: "Khan", email: "ali@pakbook.com", password: "123456", bio: "Coding and chai ☕", color: "#16a34a", showEmail: true, notify: true },
-      { id: 2, first: "Sara", last: "Ahmed", email: "sara@pakbook.com", password: "123456", bio: "Photographer", color: "#16a34a", showEmail: true, notify: true },
-      { id: 3, first: "Hassan", last: "Raza", email: "hassan@pakbook.com", password: "123456", bio: "Traveler", color: "#16a34a", showEmail: true, notify: true },
-      { id: 4, first: "Ayesha", last: "Malik", email: "ayesha@pakbook.com", password: "123456", bio: "", color: "#16a34a", showEmail: true, notify: true }
+      { id: 1, first: "Ali", last: "Khan", email: "ali@pakbook.com", password: "123456", bio: "Coding and chai ☕", color: "#16a34a", showEmail: true, notify: true, font: "medium", blocked: [] },
+      { id: 2, first: "Sara", last: "Ahmed", email: "sara@pakbook.com", password: "123456", bio: "Photographer", color: "#16a34a", showEmail: true, notify: true, font: "medium", blocked: [] },
+      { id: 3, first: "Hassan", last: "Raza", email: "hassan@pakbook.com", password: "123456", bio: "Traveler", color: "#16a34a", showEmail: true, notify: true, font: "medium", blocked: [] },
+      { id: 4, first: "Ayesha", last: "Malik", email: "ayesha@pakbook.com", password: "123456", bio: "", color: "#16a34a", showEmail: true, notify: true, font: "medium", blocked: [] }
     ],
     posts: [
-      { id: 1, userId: 2, text: "Welcome to Pakbook! Excited to be here. 🌿", image: null, privacy: "public", reactions: { 1: "like", 3: "love" }, comments: [{ userId: 1, text: "Welcome Sara!" }], saved: [], hidden: [], createdAt: Date.now() - 3600000 },
-      { id: 2, userId: 3, text: "Beautiful green hills on my weekend trip.", image: null, privacy: "friends", reactions: { 1: "wow" }, comments: [], saved: [], hidden: [], createdAt: Date.now() - 7200000 }
+      { id: 1, userId: 2, text: "Welcome to Pakbook! Excited to be here. 🌿", image: null, privacy: "public", reactions: { 1: "like", 3: "love" }, comments: [{ userId: 1, text: "Welcome Sara!" }], saved: [], hidden: [], groupId: null, pageId: null, createdAt: Date.now() - 3600000 },
+      { id: 2, userId: 3, text: "Beautiful green hills on my weekend trip.", image: null, privacy: "friends", reactions: { 1: "wow" }, comments: [], saved: [], hidden: [], groupId: null, pageId: null, createdAt: Date.now() - 7200000 }
     ],
     friends: { 1: [2, 3], 2: [1], 3: [1], 4: [] },
+    requests: [],          // { from, to, createdAt }
+    groups: [
+      { id: 1, name: "Karachi Foodies", desc: "Share the best food spots in the city.", ownerId: 2, members: [2, 1] }
+    ],
+    pages: [
+      { id: 1, name: "Pakistan Travel Diaries", desc: "Stories and photos from across Pakistan.", ownerId: 3, followers: [3, 1] }
+    ],
+    stories: [
+      { id: 1, userId: 3, text: "Good morning from the mountains! 🏔️", color: "#16a34a", createdAt: Date.now() - 1800000, viewers: [] }
+    ],
     notifications: [],
     currentUserId: null,
-    nextIds: { user: 5, post: 3 }
+    nextIds: { user: 5, post: 3, group: 2, page: 2, story: 2 }
   };
 }
 
@@ -36,25 +51,35 @@ function loadData() {
   const raw = localStorage.getItem(STORAGE_KEY);
   if (!raw) return seedData();
   const d = JSON.parse(raw);
-  // Backward compatibility: add new fields to old saved data
+  // Backward compatibility: fill in fields that older saved data may not have
   d.users.forEach(u => {
     if (u.bio === undefined) u.bio = "";
     if (u.color === undefined) u.color = "#16a34a";
     if (u.showEmail === undefined) u.showEmail = true;
     if (u.notify === undefined) u.notify = true;
+    if (!u.font) u.font = "medium";
+    if (!u.blocked) u.blocked = [];
   });
   d.posts.forEach(p => {
     if (!p.privacy) p.privacy = "public";
     if (!p.saved) p.saved = [];
     if (!p.hidden) p.hidden = [];
+    if (p.groupId === undefined) p.groupId = null;
+    if (p.pageId === undefined) p.pageId = null;
     if (!p.reactions) {
-      // convert old "likes" array into reactions
       p.reactions = {};
       (p.likes || []).forEach(id => p.reactions[id] = "like");
       delete p.likes;
     }
   });
   if (!d.notifications) d.notifications = [];
+  if (!d.requests) d.requests = [];
+  if (!d.groups) d.groups = seedData().groups;
+  if (!d.pages) d.pages = seedData().pages;
+  if (!d.stories) d.stories = [];
+  if (!d.nextIds.group) d.nextIds.group = 2;
+  if (!d.nextIds.page) d.nextIds.page = 2;
+  if (!d.nextIds.story) d.nextIds.story = 1;
   return d;
 }
 
@@ -105,9 +130,15 @@ function showToast(msg) {
 
 function addNotification(userId, text) {
   data.notifications.unshift({ id: Date.now(), userId, text, read: false, createdAt: Date.now() });
-  data.notifications = data.notifications.slice(0, 30);
+  data.notifications = data.notifications.slice(0, 40);
   saveData();
   renderNotifications();
+}
+
+// Two users block each other for interactions
+function isBlocked(a, b) {
+  const ua = userById(a), ub = userById(b);
+  return (ua && ua.blocked.includes(b)) || (ub && ub.blocked.includes(a));
 }
 
 // Apply the user's accent color to the whole UI
@@ -128,6 +159,12 @@ function applyAccent(color) {
 function applyTheme(dark) {
   document.documentElement.classList.toggle("dark", dark);
   document.getElementById("set-dark").checked = dark;
+}
+
+// Apply font size scale
+const FONT_SCALE = { small: 0.9, medium: 1, large: 1.12 };
+function applyFont(size) {
+  document.documentElement.style.setProperty("--pb-font-scale", FONT_SCALE[size] || 1);
 }
 
 // ---------- Auth ----------
@@ -178,7 +215,7 @@ signupForm.addEventListener("submit", e => {
     last: document.getElementById("signup-last").value.trim(),
     email,
     password: document.getElementById("signup-password").value,
-    bio: "", color: "#16a34a", showEmail: true, notify: true
+    bio: "", color: "#16a34a", showEmail: true, notify: true, font: "medium", blocked: []
   };
   data.users.push(user);
   data.friends[user.id] = [];
@@ -204,12 +241,14 @@ function enterApp() {
   document.getElementById("nav-avatar").textContent = initials(me);
   document.getElementById("composer-avatar").textContent = initials(me);
   applyAccent(me.color);
+  applyFont(me.font);
   applyTheme(localStorage.getItem("pakbook_dark") === "1");
+  populateTargetSelect();
   renderAll();
   showView("feed");
 }
 
-const views = ["feed", "profile", "friends", "explore", "saved", "settings"];
+const views = ["feed", "profile", "friends", "requests", "explore", "groups", "pages", "saved", "settings"];
 
 function showView(name) {
   views.forEach(v => document.getElementById("view-" + v).classList.toggle("hidden", v !== name));
@@ -217,14 +256,17 @@ function showView(name) {
     btn.classList.toggle("active", btn.dataset.view === name));
   if (name === "profile") renderProfile();
   if (name === "friends") renderFriends();
+  if (name === "requests") renderRequests();
   if (name === "explore") renderExplore();
-  if (name === "feed") renderFeed();
+  if (name === "feed") { renderStories(); renderFeed(); }
+  if (name === "groups") renderGroups();
+  if (name === "pages") renderPages();
   if (name === "saved") renderSaved();
   if (name === "settings") renderSettings();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
-document.querySelectorAll(".nav-link").forEach(btn =>
+document.querySelectorAll(".nav-link, #req-btn").forEach(btn =>
   btn.addEventListener("click", () => showView(btn.dataset.view)));
 
 document.getElementById("nav-avatar").addEventListener("click", () => showView("profile"));
@@ -244,7 +286,6 @@ document.getElementById("set-dark").addEventListener("change", e => {
 document.getElementById("notif-btn").addEventListener("click", e => {
   e.stopPropagation();
   document.getElementById("notif-panel").classList.toggle("hidden");
-  // Mark as seen when opened
   data.notifications.forEach(n => n.read = true);
   saveData();
   renderNotifications();
@@ -257,11 +298,12 @@ document.getElementById("notif-clear").addEventListener("click", () => {
 });
 
 document.addEventListener("click", e => {
-  // Close notification panel when clicking outside
   if (!e.target.closest("#notif-panel") && !e.target.closest("#notif-btn")) {
     document.getElementById("notif-panel").classList.add("hidden");
   }
-  // Close any open reaction pickers or post menus
+  if (!e.target.closest("#emoji-panel") && !e.target.closest("#emoji-btn")) {
+    document.getElementById("emoji-panel").classList.add("hidden");
+  }
   if (!e.target.closest(".reaction-wrap")) {
     document.querySelectorAll(".reaction-picker.open").forEach(p => p.classList.remove("open"));
   }
@@ -278,6 +320,13 @@ function renderNotifications() {
   const badge = document.getElementById("notif-badge");
   badge.textContent = unread;
   badge.classList.toggle("hidden", unread === 0);
+
+  // Friend request badge
+  const pending = data.requests.filter(r => r.to === me.id).length;
+  const rb = document.getElementById("req-badge");
+  rb.textContent = pending;
+  rb.classList.toggle("hidden", pending === 0);
+
   document.getElementById("notif-list").innerHTML = mine.length
     ? mine.slice(0, 15).map(n => `
         <li class="p-2 rounded-lg ${n.read ? "" : "bg-green-50"}">
@@ -286,6 +335,108 @@ function renderNotifications() {
         </li>`).join("")
     : `<li class="text-gray-500">No notifications yet.</li>`;
 }
+
+// ---------- Emoji picker ----------
+document.getElementById("emoji-panel").innerHTML = EMOJIS.map(em =>
+  `<button type="button" class="text-xl hover:bg-gray-100 rounded p-1" data-emoji="${em}">${em}</button>`).join("");
+
+document.getElementById("emoji-btn").addEventListener("click", e => {
+  e.stopPropagation();
+  document.getElementById("emoji-panel").classList.toggle("hidden");
+});
+
+document.getElementById("emoji-panel").addEventListener("click", e => {
+  const b = e.target.closest("[data-emoji]");
+  if (!b) return;
+  const ta = document.getElementById("post-text");
+  ta.value += b.dataset.emoji;
+  ta.focus();
+});
+
+// ---------- Post target (timeline / group / page) ----------
+function populateTargetSelect() {
+  const me = currentUser();
+  const sel = document.getElementById("post-target");
+  const myGroups = data.groups.filter(g => g.members.includes(me.id));
+  const myPages = data.pages.filter(p => p.ownerId === me.id);
+  sel.innerHTML = `<option value="timeline">Post to timeline</option>`
+    + myGroups.map(g => `<option value="group:${g.id}">Group: ${escapeHTML(g.name)}</option>`).join("")
+    + myPages.map(p => `<option value="page:${p.id}">Page: ${escapeHTML(p.name)}</option>`).join("");
+}
+
+// ---------- Stories ----------
+function activeStories() {
+  return data.stories.filter(s => Date.now() - s.createdAt < DAY_MS);
+}
+
+function renderStories() {
+  const me = currentUser();
+  const bar = document.getElementById("stories-bar");
+  const stories = activeStories().filter(s => s.userId === me.id || (data.friends[me.id] || []).includes(s.userId));
+  const bubble = s => {
+    const u = userById(s.userId);
+    const seen = s.viewers.includes(me.id) || s.userId === me.id;
+    return `<button data-story="${s.id}" class="shrink-0 flex flex-col items-center w-20">
+      <div class="story-ring ${seen ? "seen" : ""}">
+        <div class="w-14 h-14 rounded-full border-2 border-white text-white flex items-center justify-center font-bold" style="background:${s.color}">${initials(u)}</div>
+      </div>
+      <span class="text-xs mt-1 truncate w-20 text-center">${s.userId === me.id ? "Your story" : escapeHTML(u.first)}</span>
+    </button>`;
+  };
+  bar.innerHTML = stories.length
+    ? stories.map(bubble).join("")
+    : `<p class="text-sm text-gray-500">No stories yet. Share one!</p>`;
+  bar.querySelectorAll("[data-story]").forEach(b =>
+    b.addEventListener("click", () => openStory(Number(b.dataset.story))));
+}
+
+function openStory(id) {
+  const s = data.stories.find(x => x.id === id);
+  if (!s) return;
+  const me = currentUser();
+  if (!s.viewers.includes(me.id) && s.userId !== me.id) {
+    s.viewers.push(me.id);
+    saveData();
+  }
+  const u = userById(s.userId);
+  const content = document.getElementById("story-content");
+  content.style.background = s.color;
+  content.textContent = s.text;
+  const hrs = Math.max(1, Math.floor((Date.now() - s.createdAt) / 3600000));
+  document.getElementById("story-meta").textContent =
+    `${fullName(u)} · ${timeAgo(s.createdAt)} · ${s.viewers.length} views`;
+  document.getElementById("story-modal").classList.remove("hidden");
+  renderStories();
+}
+
+document.getElementById("story-close").addEventListener("click", () =>
+  document.getElementById("story-modal").classList.add("hidden"));
+
+document.getElementById("story-add-btn").addEventListener("click", () =>
+  document.getElementById("story-form-modal").classList.remove("hidden"));
+
+document.getElementById("story-cancel").addEventListener("click", () =>
+  document.getElementById("story-form-modal").classList.add("hidden"));
+
+document.getElementById("story-form").addEventListener("submit", e => {
+  e.preventDefault();
+  const me = currentUser();
+  const text = document.getElementById("story-text").value.trim();
+  if (!text) return;
+  data.stories.unshift({
+    id: data.nextIds.story++,
+    userId: me.id,
+    text,
+    color: STORY_COLORS[Math.floor(Math.random() * STORY_COLORS.length)],
+    createdAt: Date.now(),
+    viewers: []
+  });
+  saveData();
+  document.getElementById("story-text").value = "";
+  document.getElementById("story-form-modal").classList.add("hidden");
+  renderStories();
+  showToast("Story shared! It lasts 24 hours.");
+});
 
 // ---------- Posts ----------
 let pendingImage = null;
@@ -317,6 +468,10 @@ document.getElementById("post-form").addEventListener("submit", e => {
   e.preventDefault();
   const text = document.getElementById("post-text").value.trim();
   if (!text && !pendingImage) return;
+  const target = document.getElementById("post-target").value;
+  let groupId = null, pageId = null;
+  if (target.startsWith("group:")) groupId = Number(target.split(":")[1]);
+  if (target.startsWith("page:")) pageId = Number(target.split(":")[1]);
   data.posts.unshift({
     id: data.nextIds.post++,
     userId: currentUser().id,
@@ -327,10 +482,13 @@ document.getElementById("post-form").addEventListener("submit", e => {
     comments: [],
     saved: [],
     hidden: [],
+    groupId,
+    pageId,
     createdAt: Date.now()
   });
   saveData();
   document.getElementById("post-text").value = "";
+  document.getElementById("post-target").value = "timeline";
   clearComposerImage();
   renderFeed();
   showToast("Your post was published!");
@@ -341,7 +499,7 @@ document.getElementById("feed-sort").addEventListener("change", renderFeed);
 function setReaction(postId, type) {
   const post = data.posts.find(p => p.id === postId);
   const me = currentUser().id;
-  if (post.reactions[me] === type) delete post.reactions[me]; // tap same again = remove
+  if (post.reactions[me] === type) delete post.reactions[me];
   else {
     post.reactions[me] = type;
     if (post.userId !== me) addNotification(post.userId, `${fullName(currentUser())} reacted ${REACTIONS[type].emoji} to your post.`);
@@ -406,6 +564,8 @@ function refreshCurrentView() {
   if (active === "feed") renderFeed();
   if (active === "profile") renderProfile();
   if (active === "saved") renderSaved();
+  if (active === "groups") renderGroups();
+  if (active === "pages") renderPages();
 }
 
 function reactionSummary(post) {
@@ -420,6 +580,9 @@ function postCardHTML(post) {
   const myReaction = post.reactions[me.id];
   const isSaved = post.saved.includes(me.id);
   const privacyLabel = { public: "🌍 Public", friends: "👥 Friends", "only-me": "🔒 Only me" }[post.privacy];
+  const contextLabel = post.groupId
+    ? ` · in ${escapeHTML(data.groups.find(g => g.id === post.groupId)?.name || "group")}`
+    : post.pageId ? ` · on ${escapeHTML(data.pages.find(p => p.id === post.pageId)?.name || "page")}` : "";
 
   const commentsHTML = post.comments.map(c => {
     const cu = userById(c.userId);
@@ -434,6 +597,7 @@ function postCardHTML(post) {
     `<button data-act="save" class="w-full text-left px-3 py-2 hover:bg-gray-100 rounded-lg text-sm">${isSaved ? "🔖 Unsave post" : "🔖 Save post"}</button>`,
     `<button data-act="copy" class="w-full text-left px-3 py-2 hover:bg-gray-100 rounded-lg text-sm">📋 Copy text</button>`,
     `<button data-act="hide" class="w-full text-left px-3 py-2 hover:bg-gray-100 rounded-lg text-sm">🙈 Hide post</button>`,
+    !isMine && author.id !== me.id ? `<button data-act="block" class="w-full text-left px-3 py-2 hover:bg-gray-100 rounded-lg text-sm">🚫 Block ${escapeHTML(author.first)}</button>` : "",
     isMine ? `<button data-act="edit" class="w-full text-left px-3 py-2 hover:bg-gray-100 rounded-lg text-sm">✏️ Edit post</button>` : "",
     isMine ? `<button data-act="privacy" class="w-full text-left px-3 py-2 hover:bg-gray-100 rounded-lg text-sm">🔐 Change privacy</button>` : "",
     isMine ? `<button data-act="delete" class="w-full text-left px-3 py-2 hover:bg-red-50 text-red-500 rounded-lg text-sm">🗑 Delete post</button>` : ""
@@ -449,7 +613,7 @@ function postCardHTML(post) {
         <div class="w-10 h-10 rounded-full bg-green-600 text-white flex items-center justify-center font-bold">${initials(author)}</div>
         <div>
           <p class="font-semibold">${escapeHTML(fullName(author))}</p>
-          <p class="text-xs text-gray-500">${timeAgo(post.createdAt)} · ${privacyLabel}</p>
+          <p class="text-xs text-gray-500">${timeAgo(post.createdAt)} · ${privacyLabel}${contextLabel}</p>
         </div>
       </div>
       <div class="menu-wrap relative">
@@ -486,16 +650,18 @@ function bindPostEvents(container) {
   container.querySelectorAll("article[data-post]").forEach(card => {
     const id = Number(card.dataset.post);
 
-    // Like button: quick tap toggles Like; the picker opens on hover/long press
+    // Like: quick tap toggles Like; hold to open reaction picker
     const likeBtn = card.querySelector('[data-act="like"]');
     const picker = card.querySelector(".reaction-picker");
     let pressTimer;
     likeBtn.addEventListener("mousedown", () => pressTimer = setTimeout(() => picker.classList.add("open"), 400));
     likeBtn.addEventListener("mouseup", () => clearTimeout(pressTimer));
     likeBtn.addEventListener("mouseleave", () => clearTimeout(pressTimer));
-    likeBtn.addEventListener("click", e => {
+    likeBtn.addEventListener("click", () => {
       if (picker.classList.contains("open")) return;
-      setReaction(id, data.posts.find(p => p.id === id).reactions[currentUser().id] ? data.posts.find(p => p.id === id).reactions[currentUser().id] : "like");
+      const post = data.posts.find(p => p.id === id);
+      const current = post.reactions[currentUser().id];
+      setReaction(id, current || "like");
     });
     card.querySelectorAll("[data-react]").forEach(b =>
       b.addEventListener("click", () => setReaction(id, b.dataset.react)));
@@ -526,6 +692,7 @@ function bindPostEvents(container) {
         navigator.clipboard.writeText(post.text || "").then(() => showToast("Text copied!"), () => showToast("Copy failed."));
       }
       if (act === "hide") hidePost(id);
+      if (act === "block") blockUser(post.userId);
       if (act === "edit") editPost(id);
       if (act === "privacy") {
         const choice = prompt("Privacy: type public, friends, or only-me", post.privacy);
@@ -534,6 +701,195 @@ function bindPostEvents(container) {
       if (act === "delete" && confirm("Delete this post?")) deletePost(id);
     }));
   });
+}
+
+// ---------- Friend requests (send / accept / decline / cancel) ----------
+function sendRequest(toId) {
+  const me = currentUser().id;
+  if (isBlocked(me, toId)) return showToast("You cannot send a request to this user.");
+  if (data.requests.some(r => r.from === me && r.to === toId)) return showToast("Request already sent.");
+  data.requests.push({ from: me, to: toId, createdAt: Date.now() });
+  const target = userById(toId);
+  if (target.notify) addNotification(toId, `${fullName(currentUser())} sent you a friend request.`);
+  saveData();
+  showToast("Friend request sent!");
+  renderExplore();
+  renderRequests();
+  renderNotifications();
+}
+
+function acceptRequest(fromId) {
+  const me = currentUser().id;
+  data.requests = data.requests.filter(r => !(r.from === fromId && r.to === me));
+  data.friends[me] = data.friends[me] || [];
+  data.friends[fromId] = data.friends[fromId] || [];
+  if (!data.friends[me].includes(fromId)) data.friends[me].push(fromId);
+  if (!data.friends[fromId].includes(me)) data.friends[fromId].push(me);
+  addNotification(fromId, `${fullName(currentUser())} accepted your friend request.`);
+  saveData();
+  showToast("Friend request accepted!");
+  renderRequests();
+  renderContacts();
+  renderNotifications();
+}
+
+function declineRequest(fromId) {
+  const me = currentUser().id;
+  data.requests = data.requests.filter(r => !(r.from === fromId && r.to === me));
+  saveData();
+  showToast("Request declined.");
+  renderRequests();
+  renderNotifications();
+}
+
+function cancelRequest(toId) {
+  const me = currentUser().id;
+  data.requests = data.requests.filter(r => !(r.from === me && r.to === toId));
+  saveData();
+  showToast("Request cancelled.");
+  renderExplore();
+  renderRequests();
+}
+
+// ---------- Block ----------
+function blockUser(id) {
+  const me = currentUser();
+  if (!confirm(`Block ${fullName(userById(id))}? They will be removed from your friends and cannot interact with you.`)) return;
+  if (!me.blocked.includes(id)) me.blocked.push(id);
+  data.friends[me.id] = (data.friends[me.id] || []).filter(f => f !== id);
+  data.friends[id] = (data.friends[id] || []).filter(f => f !== me.id);
+  data.requests = data.requests.filter(r => !((r.from === me.id && r.to === id) || (r.from === id && r.to === me.id)));
+  saveData();
+  showToast("User blocked.");
+  refreshCurrentView();
+  renderContacts();
+  renderSettings();
+}
+
+function unblockUser(id) {
+  const me = currentUser();
+  me.blocked = me.blocked.filter(b => b !== id);
+  saveData();
+  showToast("User unblocked.");
+  renderSettings();
+}
+
+// ---------- Groups & pages ----------
+document.getElementById("group-form").addEventListener("submit", e => {
+  e.preventDefault();
+  const me = currentUser();
+  data.groups.push({
+    id: data.nextIds.group++,
+    name: document.getElementById("group-name").value.trim(),
+    desc: document.getElementById("group-desc").value.trim(),
+    ownerId: me.id,
+    members: [me.id]
+  });
+  saveData();
+  e.target.reset();
+  populateTargetSelect();
+  renderGroups();
+  showToast("Group created!");
+});
+
+function toggleGroupMembership(id) {
+  const me = currentUser().id;
+  const g = data.groups.find(x => x.id === id);
+  if (g.members.includes(me)) {
+    g.members = g.members.filter(m => m !== me);
+    showToast("You left the group.");
+  } else {
+    g.members.push(me);
+    showToast("You joined the group!");
+  }
+  saveData();
+  populateTargetSelect();
+  renderGroups();
+}
+
+function renderGroups() {
+  const me = currentUser();
+  const list = document.getElementById("groups-list");
+  list.innerHTML = data.groups.length ? data.groups.map(g => {
+    const joined = g.members.includes(me.id);
+    const posts = data.posts.filter(p => p.groupId === g.id && !p.hidden.includes(me.id));
+    return `<div class="bg-white rounded-xl shadow p-4 space-y-3">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h3 class="font-bold text-lg">${escapeHTML(g.name)}</h3>
+          <p class="text-sm text-gray-500">${escapeHTML(g.desc || "")}</p>
+          <p class="text-xs text-gray-400 mt-1">${g.members.length} members</p>
+        </div>
+        <button data-group="${g.id}" class="text-sm px-3 py-1.5 rounded-lg ${joined ? "bg-gray-200 text-gray-700" : "bg-green-600 text-white hover:bg-green-700"}">
+          ${joined ? "Leave" : "Join"}
+        </button>
+      </div>
+      ${joined ? `<div class="space-y-4" data-group-feed="${g.id}"></div>` : `<p class="text-sm text-gray-500">Join to see and share posts in this group.</p>`}
+    </div>`;
+  }).join("") : `<p class="text-gray-500">No groups yet.</p>`;
+
+  list.querySelectorAll("[data-group]").forEach(b =>
+    b.addEventListener("click", () => toggleGroupMembership(Number(b.dataset.group))));
+
+  data.groups.forEach(g => {
+    const holder = list.querySelector(`[data-group-feed="${g.id}"]`);
+    if (!holder) return;
+    const posts = data.posts.filter(p => p.groupId === g.id && !p.hidden.includes(me.id));
+    holder.innerHTML = posts.length ? sortPosts(posts).map(postCardHTML).join("")
+      : `<p class="text-sm text-gray-500">No posts in this group yet. Choose it in the composer to post.</p>`;
+    bindPostEvents(holder);
+  });
+}
+
+document.getElementById("page-form").addEventListener("submit", e => {
+  e.preventDefault();
+  const me = currentUser();
+  data.pages.push({
+    id: data.nextIds.page++,
+    name: document.getElementById("page-name").value.trim(),
+    desc: document.getElementById("page-desc").value.trim(),
+    ownerId: me.id,
+    followers: [me.id]
+  });
+  saveData();
+  e.target.reset();
+  populateTargetSelect();
+  renderPages();
+  showToast("Page created!");
+});
+
+function toggleFollowPage(id) {
+  const me = currentUser().id;
+  const p = data.pages.find(x => x.id === id);
+  if (p.followers.includes(me)) {
+    p.followers = p.followers.filter(f => f !== me);
+    showToast("Unfollowed page.");
+  } else {
+    p.followers.push(me);
+    showToast("Following page!");
+  }
+  saveData();
+  renderPages();
+}
+
+function renderPages() {
+  const me = currentUser();
+  const list = document.getElementById("pages-list");
+  list.innerHTML = data.pages.length ? data.pages.map(p => {
+    const following = p.followers.includes(me.id);
+    const isOwner = p.ownerId === me.id;
+    return `<div class="bg-white rounded-xl shadow p-4 space-y-2">
+      <h3 class="font-bold">${escapeHTML(p.name)}</h3>
+      <p class="text-sm text-gray-500">${escapeHTML(p.desc || "")}</p>
+      <p class="text-xs text-gray-400">${p.followers.length} followers · by ${escapeHTML(fullName(userById(p.ownerId)))}</p>
+      ${isOwner
+        ? `<span class="inline-block text-xs bg-green-100 text-green-700 px-2 py-1 rounded">You manage this page</span>`
+        : `<button data-page="${p.id}" class="text-sm px-3 py-1.5 rounded-lg ${following ? "bg-gray-200 text-gray-700" : "bg-green-600 text-white hover:bg-green-700"}">
+            ${following ? "Unfollow" : "Follow"}</button>`}
+    </div>`;
+  }).join("") : `<p class="text-gray-500">No pages yet.</p>`;
+  list.querySelectorAll("[data-page]").forEach(b =>
+    b.addEventListener("click", () => toggleFollowPage(Number(b.dataset.page))));
 }
 
 // ---------- Renderers ----------
@@ -549,12 +905,12 @@ function renderFeed() {
   const friendIds = [me.id, ...(data.friends[me.id] || [])];
   const visible = data.posts.filter(p =>
     !p.hidden.includes(me.id) &&
-    (p.userId === me.id ? true : friendIds.includes(p.userId) && p.privacy !== "only-me") ||
-    (p.privacy === "public" && !p.hidden.includes(me.id))
+    !isBlocked(me.id, p.userId) &&
+    !p.groupId && !p.pageId &&
+    (p.userId === me.id || (friendIds.includes(p.userId) && p.privacy !== "only-me") || p.privacy === "public")
   );
-  const unique = [...new Map(visible.map(p => [p.id, p])).values()];
   const list = document.getElementById("feed-list");
-  const sorted = sortPosts(unique);
+  const sorted = sortPosts(visible);
   list.innerHTML = sorted.length
     ? sorted.map(postCardHTML).join("")
     : `<div class="bg-white rounded-xl shadow p-6 text-center text-gray-500">No posts yet. Add some friends to see their updates!</div>`;
@@ -622,28 +978,51 @@ function renderFriends(filter = "") {
 
 document.getElementById("friend-search").addEventListener("input", e => renderFriends(e.target.value));
 
+function renderRequests() {
+  const me = currentUser();
+  const incoming = data.requests.filter(r => r.to === me.id);
+  const outgoing = data.requests.filter(r => r.from === me.id);
+
+  document.getElementById("requests-list").innerHTML = incoming.length
+    ? incoming.map(r => personCardHTML(userById(r.from), `
+        <div class="flex gap-2">
+          <button data-accept="${r.from}" class="text-sm bg-green-600 hover:bg-green-700 text-white px-3 py-1.5 rounded-lg">Accept</button>
+          <button data-decline="${r.from}" class="text-sm bg-gray-200 px-3 py-1.5 rounded-lg">Decline</button>
+        </div>`)).join("")
+    : `<p class="text-gray-500 col-span-full">No pending friend requests.</p>`;
+
+  document.getElementById("sent-list").innerHTML = outgoing.length
+    ? outgoing.map(r => personCardHTML(userById(r.to), `
+        <button data-cancel="${r.to}" class="text-sm text-gray-600 hover:underline">Cancel</button>`)).join("")
+    : `<p class="text-gray-500 col-span-full">You have not sent any requests.</p>`;
+
+  document.querySelectorAll("[data-accept]").forEach(b => b.addEventListener("click", () => acceptRequest(Number(b.dataset.accept))));
+  document.querySelectorAll("[data-decline]").forEach(b => b.addEventListener("click", () => declineRequest(Number(b.dataset.decline))));
+  document.querySelectorAll("[data-cancel]").forEach(b => b.addEventListener("click", () => cancelRequest(Number(b.dataset.cancel))));
+  renderNotifications();
+}
+
 function renderExplore() {
   const me = currentUser();
   const mine = data.friends[me.id] || [];
-  const people = data.users.filter(u => u.id !== me.id && !mine.includes(u.id));
+  const people = data.users.filter(u =>
+    u.id !== me.id && !mine.includes(u.id) && !isBlocked(me.id, u.id));
   const list = document.getElementById("explore-list");
   list.innerHTML = people.length
-    ? people.map(u => personCardHTML(u,
-        `<button data-add="${u.id}" class="text-sm bg-green-600 hover:bg-green-700 text-white px-3 py-1.5 rounded-lg">Add friend</button>`)).join("")
+    ? people.map(u => {
+        const sent = data.requests.some(r => r.from === me.id && r.to === u.id);
+        const incoming = data.requests.some(r => r.from === u.id && r.to === me.id);
+        let action;
+        if (sent) action = `<button disabled class="text-sm bg-gray-200 text-gray-500 px-3 py-1.5 rounded-lg">Request sent</button>`;
+        else if (incoming) action = `<button data-goreq="1" class="text-sm bg-green-100 text-green-700 px-3 py-1.5 rounded-lg">Respond</button>`;
+        else action = `<button data-add="${u.id}" class="text-sm bg-green-600 hover:bg-green-700 text-white px-3 py-1.5 rounded-lg">Add friend</button>`;
+        return personCardHTML(u, action);
+      }).join("")
     : `<p class="text-gray-500 col-span-full">You are friends with everyone!</p>`;
   list.querySelectorAll("[data-add]").forEach(btn =>
-    btn.addEventListener("click", () => {
-      const id = Number(btn.dataset.add);
-      data.friends[me.id].push(id);
-      data.friends[id] = data.friends[id] || [];
-      data.friends[id].push(me.id);
-      const target = userById(id);
-      if (target.notify) addNotification(id, `${fullName(me)} added you as a friend.`);
-      saveData();
-      renderExplore();
-      renderContacts();
-      showToast("Friend added!");
-    }));
+    btn.addEventListener("click", () => sendRequest(Number(btn.dataset.add))));
+  list.querySelectorAll("[data-goreq]").forEach(btn =>
+    btn.addEventListener("click", () => showView("requests")));
 }
 
 function renderContacts() {
@@ -667,8 +1046,18 @@ function renderSettings() {
   document.getElementById("set-bio").value = me.bio || "";
   document.getElementById("set-show-email").checked = !!me.showEmail;
   document.getElementById("set-notify").checked = !!me.notify;
+  document.getElementById("set-font").value = me.font || "medium";
   document.getElementById("set-dark").checked = document.documentElement.classList.contains("dark");
   highlightColor(me.color);
+  const blockedEl = document.getElementById("blocked-list");
+  blockedEl.innerHTML = me.blocked.length
+    ? me.blocked.map(id => `<div class="flex justify-between items-center">
+        <span>${escapeHTML(fullName(userById(id)))}</span>
+        <button type="button" data-unblock="${id}" class="text-green-600 hover:underline">Unblock</button>
+      </div>`).join("")
+    : `<p class="text-gray-500">No blocked users.</p>`;
+  blockedEl.querySelectorAll("[data-unblock]").forEach(b =>
+    b.addEventListener("click", () => unblockUser(Number(b.dataset.unblock))));
 }
 
 function highlightColor(color) {
@@ -688,6 +1077,8 @@ document.querySelectorAll("#color-options button").forEach(b =>
     applyAccent(pickedColor);
   }));
 
+document.getElementById("set-font").addEventListener("change", e => applyFont(e.target.value));
+
 document.getElementById("settings-form").addEventListener("submit", e => {
   e.preventDefault();
   const me = currentUser();
@@ -696,12 +1087,14 @@ document.getElementById("settings-form").addEventListener("submit", e => {
   me.bio = document.getElementById("set-bio").value.trim();
   me.showEmail = document.getElementById("set-show-email").checked;
   me.notify = document.getElementById("set-notify").checked;
+  me.font = document.getElementById("set-font").value;
   if (pickedColor) me.color = pickedColor;
   saveData();
   pickedColor = null;
   document.getElementById("nav-avatar").textContent = initials(me);
   document.getElementById("composer-avatar").textContent = initials(me);
   applyAccent(me.color);
+  applyFont(me.font);
   renderContacts();
   showToast("Settings saved!");
 });
@@ -711,6 +1104,10 @@ document.getElementById("delete-account").addEventListener("click", () => {
   if (!confirm("Delete your account and all your posts? This cannot be undone.")) return;
   data.users = data.users.filter(u => u.id !== me.id);
   data.posts = data.posts.filter(p => p.userId !== me.id);
+  data.stories = data.stories.filter(s => s.userId !== me.id);
+  data.requests = data.requests.filter(r => r.from !== me.id && r.to !== me.id);
+  data.groups.forEach(g => g.members = g.members.filter(m => m !== me.id));
+  data.pages.forEach(p => p.followers = p.followers.filter(f => f !== me.id));
   Object.keys(data.friends).forEach(id => {
     data.friends[id] = (data.friends[id] || []).filter(f => f !== me.id);
   });
@@ -727,22 +1124,28 @@ function renderAll() {
   renderNotifications();
 }
 
-// Search filter on feed (name or text match)
+// Search across posts, people, groups and pages
 document.getElementById("search-input").addEventListener("input", e => {
   const q = e.target.value.trim().toLowerCase();
-  if (!q) return renderFeed();
+  if (!q) return showView("feed");
   const list = document.getElementById("feed-list");
   const matches = data.posts.filter(p => {
     const a = userById(p.userId);
     return fullName(a).toLowerCase().includes(q) || p.text.toLowerCase().includes(q);
   });
-  list.innerHTML = matches.length ? matches.map(postCardHTML).join("")
-    : `<div class="bg-white rounded-xl shadow p-6 text-center text-gray-500">No results for "${escapeHTML(q)}"</div>`;
+  const people = data.users.filter(u => u.id !== currentUser().id && fullName(u).toLowerCase().includes(q));
+  const groups = data.groups.filter(g => g.name.toLowerCase().includes(q));
+  const pages = data.pages.filter(p => p.name.toLowerCase().includes(q));
+  const extra = `
+    ${people.length ? `<div class="bg-white rounded-xl shadow p-4"><h4 class="font-bold mb-2">People</h4>${people.map(u => `<p class="text-sm">${escapeHTML(fullName(u))}</p>`).join("")}</div>` : ""}
+    ${groups.length ? `<div class="bg-white rounded-xl shadow p-4"><h4 class="font-bold mb-2">Groups</h4>${groups.map(g => `<p class="text-sm">${escapeHTML(g.name)}</p>`).join("")}</div>` : ""}
+    ${pages.length ? `<div class="bg-white rounded-xl shadow p-4"><h4 class="font-bold mb-2">Pages</h4>${pages.map(p => `<p class="text-sm">${escapeHTML(p.name)}</p>`).join("")}</div>` : ""}`;
+  list.innerHTML = extra + (matches.length ? matches.map(postCardHTML).join("")
+    : `<div class="bg-white rounded-xl shadow p-6 text-center text-gray-500">No posts match "${escapeHTML(q)}"</div>`);
   bindPostEvents(list);
 });
 
 // ---------- Boot ----------
-// Apply saved theme before login screen shows
 applyTheme(localStorage.getItem("pakbook_dark") === "1");
 
 if (data.currentUserId && currentUser()) {
