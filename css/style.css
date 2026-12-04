@@ -1,0 +1,106 @@
+/* Pakbook custom styles */
+:root {
+  --pb-green: #16a34a;
+  --pb-green-dark: #15803d;
+  --pb-green-light: #dcfce7;
+  --pb-accent: #16a34a;
+}
+
+.nav-link.active {
+  background-color: var(--pb-green-light);
+  color: var(--pb-green-dark);
+}
+
+.avatar-initials {
+  user-select: none;
+}
+
+.post-card {
+  transition: box-shadow 0.2s ease;
+}
+
+.post-card:hover {
+  box-shadow: 0 8px 20px rgba(22, 163, 74, 0.12);
+}
+
+/* Reactions picker */
+.reaction-picker {
+  display: none;
+  position: absolute;
+  bottom: 110%;
+  left: 0;
+  background: #fff;
+  border-radius: 999px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+  padding: 6px 10px;
+  gap: 6px;
+  z-index: 20;
+}
+.reaction-picker.open {
+  display: flex;
+}
+.reaction-picker button {
+  font-size: 22px;
+  transition: transform 0.15s ease;
+}
+.reaction-picker button:hover {
+  transform: scale(1.3);
+}
+
+/* Post menu dropdown */
+.post-menu {
+  display: none;
+}
+.post-menu.open {
+  display: block;
+}
+
+/* Toast */
+.toast-show {
+  animation: toastIn 0.3s ease forwards;
+}
+
+@keyframes toastIn {
+  from { opacity: 0; transform: translate(-50%, 10px); }
+  to   { opacity: 1; transform: translate(-50%, 0); }
+}
+
+/* Dark mode overrides (applied when <html class="dark">) */
+html.dark body {
+  background-color: #0f1a13;
+  color: #e5e7eb;
+}
+html.dark .bg-white {
+  background-color: #1a2620 !important;
+  color: #e5e7eb;
+}
+html.dark .bg-gray-100 {
+  background-color: #263a2e !important;
+  color: #e5e7eb;
+}
+html.dark .bg-green-50 {
+  background-color: #0f1a13 !important;
+}
+html.dark .text-gray-800,
+html.dark .text-gray-700,
+html.dark .text-gray-600 {
+  color: #d1d5db !important;
+}
+html.dark .text-gray-500 {
+  color: #9ca3af !important;
+}
+html.dark .border,
+html.dark .border-gray-300,
+html.dark .border-b {
+  border-color: #33473a !important;
+}
+html.dark input,
+html.dark textarea,
+html.dark select {
+  background-color: #263a2e;
+  color: #e5e7eb;
+  border-color: #33473a;
+}
+html.dark .hover\:bg-green-50:hover {
+  background-color: #203628 !important;
+}
